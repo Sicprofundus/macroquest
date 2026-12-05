@@ -166,6 +166,7 @@ enum class SpawnMembers
 	EncounterLockStatus,
 	EncounterLockOwner,
 	CanEngage,
+	Decal,
 };
 
 enum class SpawnMethods
@@ -324,6 +325,7 @@ MQ2SpawnType::MQ2SpawnType() : MQ2Type("spawn")
 	ScopedTypeMember(SpawnMembers, EncounterLockStatus);
 	ScopedTypeMember(SpawnMembers, EncounterLockOwner);
 	ScopedTypeMember(SpawnMembers, CanEngage);
+	ScopedTypeMember(SpawnMembers, Decal);
 
 	ScopedTypeMethod(SpawnMethods, DoTarget);
 	ScopedTypeMethod(SpawnMethods, DoFace);
@@ -1624,6 +1626,10 @@ bool MQ2SpawnType::GetMember(SPAWNINFO* pSpawn, const char* Member, char* Index,
 	case SpawnMembers::CanEngage:
 		Dest.Set(GetEncounterLockStatus(pSpawn) != EncounterLockStatus::LockedToOther);
 		Dest.Type = pBoolType;
+		return true;
+
+	case SpawnMembers::Decal:
+		Dest = MQDecalType::MakeTypeVar(MQDecalType::FindDecalOnSpawn(pSpawn->SpawnID));
 		return true;
 
 	default:

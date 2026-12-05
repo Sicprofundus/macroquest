@@ -413,6 +413,9 @@
     <ClCompile Include="datatypes\MQSocialType.cpp">
       <Filter>Source Files\datatypes</Filter>
     </ClCompile>
+    <ClCompile Include="datatypes\MQDecalType.cpp">
+      <Filter>Source Files\datatypes</Filter>
+    </ClCompile>
     <ClCompile Include="emu\EmuExtensions.cpp">
       <Filter>Source Files\emu</Filter>
     </ClCompile>

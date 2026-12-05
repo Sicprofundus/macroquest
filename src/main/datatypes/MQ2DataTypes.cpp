@@ -273,6 +273,7 @@ bool CDataArray::GetElement(char* Index, MQTypeVar& Dest)
 #include "MQInventoryType.cpp"
 #include "MQCursorAttachmentType.cpp"
 #include "MQSocialType.cpp"
+#include "MQDecalType.cpp"
 
 #if HAS_ADVANCED_LOOT
 #include "MQ2AdvLootType.cpp"

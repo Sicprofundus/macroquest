@@ -1533,6 +1533,23 @@ public:
 	static bool dataSocial(const char* szIndex, MQTypeVar& Ret);
 };
 
+//============================================================================
+// MQDecalType
+
+class MQDecalType : public MQ2Type
+{
+public:
+	MQDecalType();
+
+	bool GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQTypeVar& Dest) override;
+	bool ToString(MQVarPtr VarPtr, char* Destination) override;
+
+	static bool dataDecal(const char* szIndex, MQTypeVar& Ret);
+	static bool dataDecalCount(const char* szIndex, MQTypeVar& Ret);
+	static MQTypeVar MakeTypeVar(const DecalIndicatorEntry* pDecal);
+	static const DecalIndicatorEntry* FindDecalOnSpawn(uint32_t spawnId);
+};
+
 //----------------------------------------------------------------------------
 //----------------------------------------------------------------------------
 
