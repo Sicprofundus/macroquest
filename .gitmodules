@@ -1,7 +1,7 @@
 [submodule "src/eqlib"]
 	path = src/eqlib
-	url = https://github.com/macroquest/eqlib.git
-	branch = emu
+	url = https://github.com/redguides/eqlib.git
+	branch = live
 [submodule "contrib/vcpkg"]
 	path = contrib/vcpkg
 	url = https://github.com/macroquest/vcpkg.git
@@ -356,3 +356,6 @@
 [submodule "plugins/MQSearchItem"]
 	path = plugins/MQSearchItem
 	url = https://github.com/jessebevil/MQSearchItem.git
+[submodule "plugins/mqdevtest"]
+	path = plugins/mqdevtest
+	url = https://github.com/Sicprofundus/MQDevTest.git
