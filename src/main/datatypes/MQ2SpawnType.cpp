@@ -166,6 +166,10 @@ enum class SpawnMembers
 	EncounterLockStatus,
 	EncounterLockOwner,
 	CanEngage,
+	NpcTint,
+	NpcTintColor,
+	Tinted,
+	TintChanged,
 };
 
 enum class SpawnMethods
@@ -324,6 +328,10 @@ MQ2SpawnType::MQ2SpawnType() : MQ2Type("spawn")
 	ScopedTypeMember(SpawnMembers, EncounterLockStatus);
 	ScopedTypeMember(SpawnMembers, EncounterLockOwner);
 	ScopedTypeMember(SpawnMembers, CanEngage);
+	ScopedTypeMember(SpawnMembers, NpcTint);
+	ScopedTypeMember(SpawnMembers, NpcTintColor);
+	ScopedTypeMember(SpawnMembers, Tinted);
+	ScopedTypeMember(SpawnMembers, TintChanged);
 
 	ScopedTypeMethod(SpawnMethods, DoTarget);
 	ScopedTypeMethod(SpawnMethods, DoFace);
@@ -1623,6 +1631,32 @@ bool MQ2SpawnType::GetMember(SPAWNINFO* pSpawn, const char* Member, char* Index,
 
 	case SpawnMembers::CanEngage:
 		Dest.Set(GetEncounterLockStatus(pSpawn) != EncounterLockStatus::LockedToOther);
+		Dest.Type = pBoolType;
+		return true;
+
+	case SpawnMembers::NpcTint:
+		Dest.DWord = pSpawn->NpcTintIndex;
+		Dest.Type = pIntType;
+		return true;
+
+	case SpawnMembers::NpcTintColor: {
+		uint32_t color = 0;
+		if (GetNpcTintColor(pSpawn->NpcTintIndex, color))
+			sprintf_s(DataTypeTemp, "%06X", color);
+		else
+			DataTypeTemp[0] = 0;
+		Dest.Ptr = &DataTypeTemp[0];
+		Dest.Type = pStringType;
+		return true;
+	}
+
+	case SpawnMembers::Tinted:
+		Dest.Set(pSpawn->NpcTintIndex > 0);
+		Dest.Type = pBoolType;
+		return true;
+
+	case SpawnMembers::TintChanged:
+		Dest.Set(HasNpcTintChanged(pSpawn));
 		Dest.Type = pBoolType;
 		return true;
 

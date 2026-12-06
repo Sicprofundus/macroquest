@@ -45,6 +45,13 @@ MQModule* GetSpawnsModule() { return &gSpawnsModule; }
 // Global spawn array, sorted by distance.
 std::vector<MQSpawnArrayItem> gSpawnsArray;
 
+// NpcTintIndex of each spawn when it was added (or when MQ loaded), by spawn id, for ${Spawn.TintChanged}.
+static std::unordered_map<uint32_t, int> s_startingNpcTints;
+
+// Colors from Resources\npct.ini, the table NpcTintIndex points into (1-based).
+static std::vector<uint32_t> s_npcTintTable;
+static bool s_npcTintTableLoaded = false;
+
 // Our last known combat state
 static ECombatState s_combatState = eCombatState_Standing;
 
@@ -972,6 +979,13 @@ static void Spawns_Initialize()
 	gSpawnCount = 0;
 	gSpawnsArray.reserve(4096);
 
+	// Spawns already in the zone start from the tint they have now.
+	if (pSpawnManager)
+	{
+		for (PlayerClient* pSpawn = pSpawnManager->FirstSpawn; pSpawn; pSpawn = pSpawn->GetNext())
+			s_startingNpcTints[pSpawn->SpawnID] = pSpawn->NpcTintIndex;
+	}
+
 	char Temp[MAX_STRING] = { 0 };
 	char Name[MAX_STRING] = { 0 };
 
@@ -1053,6 +1067,9 @@ static void Spawns_Shutdown()
 	EQP_DistArray = nullptr;
 	gSpawnCount = 0;
 	gSpawnsArray.clear();
+	s_startingNpcTints.clear();
+	s_npcTintTable.clear();
+	s_npcTintTableLoaded = false;
 
 	RemoveMQ2Benchmark(bmUpdateSpawnSort);
 	RemoveMQ2Benchmark(bmUpdateSpawnCaptions);
@@ -1104,10 +1121,13 @@ static void Spawns_Pulse()
 static void Spawns_BeginZone()
 {
 	gSpawnsArray.clear();
+	s_startingNpcTints.clear();
 }
 
 void Spawns_SpawnAdded(PlayerClient* pNewSpawn)
 {
+	s_startingNpcTints[pNewSpawn->SpawnID] = pNewSpawn->NpcTintIndex;
+
 	if (!gMQCaptions)
 		return;
 
@@ -1116,6 +1136,8 @@ void Spawns_SpawnAdded(PlayerClient* pNewSpawn)
 
 static void Spawns_SpawnRemoved(PlayerClient* pSpawn)
 {
+	s_startingNpcTints.erase(pSpawn->SpawnID);
+
 	if (gSpawnsArray.empty())
 		return;
 
@@ -1128,6 +1150,40 @@ static void Spawns_SpawnRemoved(PlayerClient* pSpawn)
 //----------------------------------------------------------------------------
 // Utility Functions
 //----------------------------------------------------------------------------
+
+bool GetNpcTintColor(int tintIndex, uint32_t& color)
+{
+	if (tintIndex <= 0)
+		return false;
+
+	if (!s_npcTintTableLoaded)
+	{
+		// The client reads the same file once at startup: [Data] Number, then Value1..ValueN as 0xRRGGBB.
+		s_npcTintTableLoaded = true;
+		std::string path = (std::filesystem::path(mq::internal_paths::EverQuest) / "Resources" / "npct.ini").string();
+		int count = GetPrivateProfileIntA("Data", "Number", 0, path.c_str());
+		for (int i = 1; i <= count; ++i)
+		{
+			s_npcTintTable.push_back(static_cast<uint32_t>(
+				GetPrivateProfileIntA("Data", fmt::format("Value{}", i).c_str(), 0xFFFFFF, path.c_str())) & 0xFFFFFF);
+		}
+	}
+
+	if (tintIndex > static_cast<int>(s_npcTintTable.size()))
+		return false;
+
+	color = s_npcTintTable[tintIndex - 1];
+	return true;
+}
+
+bool HasNpcTintChanged(PlayerClient* pSpawn)
+{
+	if (!pSpawn)
+		return false;
+
+	auto it = s_startingNpcTints.find(pSpawn->SpawnID);
+	return it != s_startingNpcTints.end() && it->second != pSpawn->NpcTintIndex;
+}
 
 PlayerClient* GetClosestBanker(bool forInteraction)
 {
