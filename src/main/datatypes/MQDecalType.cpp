@@ -100,22 +100,13 @@ static bool IsDecalVisible(const DecalIndicatorEntry& decal)
 
 static const char* GetDecalShape(const DecalIndicatorEntry& decal)
 {
-	switch (decal.Type)
-	{
-	case eDecalCircleAtLocation:
-	case eDecalCircleOnSpawn:
+	if (IsDecalCircle(decal))
 		return "Circle";
-
-	case eDecalRectangleAtLocation:
+	if (decal.Type == eDecalRectangleAtLocation)
 		return "Rectangle";
-
-	case eDecalConeOnSpawn:
-	case eDecalConeSpawnToSpawn:
+	if (IsDecalCone(decal))
 		return "Cone";
-
-	default:
-		return "Unknown";
-	}
+	return "Unknown";
 }
 
 static const char* GetDecalName(const DecalIndicatorEntry& decal)
@@ -183,26 +174,33 @@ static float GetDecalDistance(const DecalIndicatorEntry& decal)
 	return GetDistance(pLocalPlayer->X, pLocalPlayer->Y, center.X, center.Y);
 }
 
-static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, std::string_view search)
+static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, const char* search)
 {
 	char arg[MAX_STRING] = { 0 };
-	std::string searchStr(search);
 
-	for (int i = 1; GetArg(arg, searchStr.c_str(), i)[0]; ++i)
+	for (int i = 1; GetArg(arg, search, i)[0]; ++i)
 	{
 		if (ci_equals(arg, "spawn"))
 		{
-			GetArg(arg, searchStr.c_str(), ++i);
-			PlayerClient* pSpawn = IsDecalOnSpawn(decal) ? GetSpawnByID(decal.ID) : nullptr;
-			bool matches = IsNumber(arg)
-				? IsDecalOnSpawn(decal) && decal.ID == static_cast<uint32_t>(GetIntFromString(arg, 0))
-				: pSpawn && ci_find_substr(pSpawn->DisplayedName, arg) != -1;
-			if (!matches)
+			if (!IsDecalOnSpawn(decal))
 				return false;
+
+			GetArg(arg, search, ++i);
+			if (IsNumber(arg))
+			{
+				if (decal.ID != static_cast<uint32_t>(GetIntFromString(arg, 0)))
+					return false;
+			}
+			else
+			{
+				PlayerClient* pSpawn = GetSpawnByID(decal.ID);
+				if (!pSpawn || ci_find_substr(pSpawn->DisplayedName, arg) == -1)
+					return false;
+			}
 		}
 		else if (ci_equals(arg, "shape"))
 		{
-			GetArg(arg, searchStr.c_str(), ++i);
+			GetArg(arg, search, ++i);
 			if (!ci_equals(GetDecalShape(decal), arg))
 				return false;
 		}
@@ -231,7 +229,7 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, std::string_vie
 }
 
 // Matching decals, nearest first.
-static std::vector<DecalIndicatorEntry> FindDecals(std::string_view search)
+static std::vector<DecalIndicatorEntry> FindDecals(const char* search)
 {
 	std::vector<DecalIndicatorEntry> result;
 	if (GetGameState() != GAMESTATE_INGAME)
@@ -495,7 +493,7 @@ bool MQDecalType::dataDecal(const char* szIndex, MQTypeVar& Ret)
 {
 	Ret.Type = pDecalType;
 	int index = szIndex[0] ? GetIntFromString(szIndex, 0) - 1 : 0;
-	std::vector<DecalIndicatorEntry> decals = FindDecals({});
+	std::vector<DecalIndicatorEntry> decals = FindDecals("");
 	if (index >= 0 && index < static_cast<int>(decals.size()))
 		Ret.Set(decals[index]);
 	return true;
