@@ -44,6 +44,7 @@ enum class DecalMembers
 	DistanceToEdge,
 	TimeLeft,
 	Color,
+	Search,
 };
 
 MQDecalType::MQDecalType() : MQ2Type("decal")
@@ -73,6 +74,7 @@ MQDecalType::MQDecalType() : MQ2Type("decal")
 	ScopedTypeMember(DecalMembers, DistanceToEdge);
 	ScopedTypeMember(DecalMembers, TimeLeft);
 	ScopedTypeMember(DecalMembers, Color);
+	ScopedTypeMember(DecalMembers, Search);
 }
 
 static bool IsDecalOnSpawn(const DecalIndicatorEntry& decal)
@@ -90,15 +92,30 @@ static bool IsDecalCone(const DecalIndicatorEntry& decal)
 	return decal.Type == eDecalConeOnSpawn || decal.Type == eDecalConeSpawnToSpawn;
 }
 
+// A color of 0 uses the ini color; otherwise the high byte is the alpha.
+static bool IsDecalVisible(const DecalIndicatorEntry& decal)
+{
+	return decal.Color == 0 || (decal.Color >> 24) != 0;
+}
+
 static const char* GetDecalShape(const DecalIndicatorEntry& decal)
 {
-	if (IsDecalCircle(decal))
+	switch (decal.Type)
+	{
+	case eDecalCircleAtLocation:
+	case eDecalCircleOnSpawn:
 		return "Circle";
-	if (decal.Type == eDecalRectangleAtLocation)
+
+	case eDecalRectangleAtLocation:
 		return "Rectangle";
-	if (IsDecalCone(decal))
+
+	case eDecalConeOnSpawn:
+	case eDecalConeSpawnToSpawn:
 		return "Cone";
-	return "Unknown";
+
+	default:
+		return "Unknown";
+	}
 }
 
 static const char* GetDecalName(const DecalIndicatorEntry& decal)
@@ -111,7 +128,13 @@ static const char* GetDecalName(const DecalIndicatorEntry& decal)
 // The dcl_ decals are named for a resist type; the others have no element.
 static const char* GetDecalElement(const DecalIndicatorEntry& decal)
 {
-	static const std::pair<const char*, const char*> elements[] = {
+	struct DecalElement
+	{
+		const char* decalName;
+		const char* element;
+	};
+
+	static const DecalElement elements[] = {
 		{ "dcl_physical", "Physical" },
 		{ "dcl_fire", "Fire" },
 		{ "dcl_cold", "Cold" },
@@ -124,10 +147,10 @@ static const char* GetDecalElement(const DecalIndicatorEntry& decal)
 	};
 
 	const char* name = GetDecalName(decal);
-	for (const auto& [decalName, element] : elements)
+	for (const DecalElement& entry : elements)
 	{
-		if (ci_equals(name, decalName))
-			return element;
+		if (ci_equals(name, entry.decalName))
+			return entry.element;
 	}
 
 	return "None";
@@ -170,20 +193,11 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, std::string_vie
 		if (ci_equals(arg, "spawn"))
 		{
 			GetArg(arg, searchStr.c_str(), ++i);
-			if (!IsDecalOnSpawn(decal) || decal.ID != static_cast<uint32_t>(GetIntFromString(arg, 0)))
-				return false;
-		}
-		else if (ci_equals(arg, "on"))
-		{
-			GetArg(arg, searchStr.c_str(), ++i);
 			PlayerClient* pSpawn = IsDecalOnSpawn(decal) ? GetSpawnByID(decal.ID) : nullptr;
-			if (!pSpawn || ci_find_substr(pSpawn->DisplayedName, arg) == -1)
-				return false;
-		}
-		else if (ci_equals(arg, "id"))
-		{
-			GetArg(arg, searchStr.c_str(), ++i);
-			if (decal.ID != static_cast<uint32_t>(GetIntFromString(arg, 0)))
+			bool matches = IsNumber(arg)
+				? IsDecalOnSpawn(decal) && decal.ID == static_cast<uint32_t>(GetIntFromString(arg, 0))
+				: pSpawn && ci_find_substr(pSpawn->DisplayedName, arg) != -1;
+			if (!matches)
 				return false;
 		}
 		else if (ci_equals(arg, "shape"))
@@ -199,7 +213,7 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, std::string_vie
 		}
 		else if (ci_equals(arg, "visible"))
 		{
-			if (decal.Color != 0 && (decal.Color >> 24) == 0)
+			if (!IsDecalVisible(decal))
 				return false;
 		}
 		else if (IsNumber(arg))
@@ -207,7 +221,7 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, std::string_vie
 			if (decal.DecalID != GetIntFromString(arg, 0))
 				return false;
 		}
-		else if (!ci_equals(GetDecalName(decal), arg) && !ci_equals(GetDecalElement(decal), arg))
+		else if (!ci_equals(GetDecalShape(decal), arg) && !ci_equals(GetDecalName(decal), arg) && !ci_equals(GetDecalElement(decal), arg))
 		{
 			return false;
 		}
@@ -237,12 +251,19 @@ static std::vector<DecalIndicatorEntry> FindDecals(std::string_view search)
 
 bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQTypeVar& Dest)
 {
-	auto pDecal = VarPtr.Get<DecalIndicatorEntry>();
-	if (!pDecal)
-		return false;
-
 	MQTypeMember* pMember = MQDecalType::FindMember(Member);
 	if (!pMember)
+		return false;
+
+	if (static_cast<DecalMembers>(pMember->ID) == DecalMembers::Search)
+	{
+		std::vector<DecalIndicatorEntry> decals = FindDecals(Index);
+		Dest = MakeTypeVar(decals.empty() ? nullptr : &decals[0]);
+		return true;
+	}
+
+	std::shared_ptr<DecalIndicatorEntry> pDecal = VarPtr.Get<DecalIndicatorEntry>();
+	if (!pDecal)
 		return false;
 
 	const DecalIndicatorEntry& decal = *pDecal;
@@ -250,8 +271,8 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 	switch (static_cast<DecalMembers>(pMember->ID))
 	{
 	case DecalMembers::ID:
+		Dest.Set(decal.ID);
 		Dest.Type = pIntType;
-		Dest.DWord = decal.ID;
 		return true;
 
 	case DecalMembers::Name:
@@ -283,16 +304,22 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 		return true;
 
 	case DecalMembers::Owner:
-		if (!IsDecalOnSpawn(decal))
+	{
+		PlayerClient* pOwner = IsDecalOnSpawn(decal) ? GetSpawnByID(decal.ID) : nullptr;
+		if (!pOwner)
 			return false;
-		Dest = pSpawnType->MakeTypeVar(GetSpawnByID(decal.ID));
+		Dest = pSpawnType->MakeTypeVar(pOwner);
 		return true;
+	}
 
 	case DecalMembers::Target:
-		if (decal.Type != eDecalConeSpawnToSpawn)
+	{
+		PlayerClient* pTarget = decal.Type == eDecalConeSpawnToSpawn ? GetSpawnByID(static_cast<uint32_t>(decal.Length)) : nullptr;
+		if (!pTarget)
 			return false;
-		Dest = pSpawnType->MakeTypeVar(GetSpawnByID(static_cast<uint32_t>(decal.Length)));
+		Dest = pSpawnType->MakeTypeVar(pTarget);
 		return true;
+	}
 
 	case DecalMembers::Y:
 	case DecalMembers::X:
@@ -326,7 +353,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 			break;
 
 		default:
-			sprintf_s(DataTypeTemp, "%.2f, %.2f, %.2f", center.Y, center.X, center.Z);
+			sprintf_s(DataTypeTemp, "%.2f, %.2f", center.Y, center.X);
 			break;
 		}
 
@@ -360,15 +387,15 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 	case DecalMembers::Width:
 		if (decal.Type != eDecalRectangleAtLocation)
 			return false;
-		Dest.Set(decal.Size);
-		Dest.Type = pIntType;
+		Dest.Set(static_cast<float>(decal.Size));
+		Dest.Type = pFloatType;
 		return true;
 
 	case DecalMembers::Length:
 		if (decal.Type != eDecalRectangleAtLocation)
 			return false;
-		Dest.Set(decal.Length);
-		Dest.Type = pIntType;
+		Dest.Set(static_cast<float>(decal.Length));
+		Dest.Type = pFloatType;
 		return true;
 
 	case DecalMembers::ArcStart:
@@ -391,8 +418,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 		return true;
 
 	case DecalMembers::Visible:
-		// A color of 0 uses the ini color; otherwise the high byte is the alpha.
-		Dest.Set(decal.Color == 0 || (decal.Color >> 24) != 0);
+		Dest.Set(IsDecalVisible(decal));
 		Dest.Type = pBoolType;
 		return true;
 
@@ -406,7 +432,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 	case DecalMembers::Inside:
 	case DecalMembers::DistanceToEdge:
 	{
-		// Only circles: the on-screen orientation of rectangles and cones is not yet known.
+		// Circles only; the orientation of rectangles and cones is unknown.
 		CVector3 center;
 		if (!IsDecalCircle(decal) || !pLocalPlayer || !GetDecalCenter(decal, center))
 			return false;
@@ -434,7 +460,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 
 bool MQDecalType::ToString(MQVarPtr VarPtr, char* Destination)
 {
-	auto pDecal = VarPtr.Get<DecalIndicatorEntry>();
+	std::shared_ptr<DecalIndicatorEntry> pDecal = VarPtr.Get<DecalIndicatorEntry>();
 	if (!pDecal)
 		return false;
 
@@ -468,25 +494,10 @@ const DecalIndicatorEntry* MQDecalType::FindDecalOnSpawn(uint32_t spawnId)
 bool MQDecalType::dataDecal(const char* szIndex, MQTypeVar& Ret)
 {
 	Ret.Type = pDecalType;
-
-	// A small number is the Nth nearest decal; decal ids start at 8001 and are matched as a search.
-	int nth = 1;
-	std::string_view search = szIndex;
-	if (IsNumber(szIndex))
-	{
-		int value = GetIntFromString(szIndex, 0);
-		if (value > 0 && value < 8000)
-		{
-			nth = value;
-			search = {};
-		}
-	}
-
-	std::vector<DecalIndicatorEntry> decals = FindDecals(search);
-	if (nth > static_cast<int>(decals.size()))
-		return false;
-
-	Ret.Set(decals[nth - 1]);
+	int index = szIndex[0] ? GetIntFromString(szIndex, 0) - 1 : 0;
+	std::vector<DecalIndicatorEntry> decals = FindDecals({});
+	if (index >= 0 && index < static_cast<int>(decals.size()))
+		Ret.Set(decals[index]);
 	return true;
 }
 
