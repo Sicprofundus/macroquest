@@ -1641,10 +1641,9 @@ bool MQ2SpawnType::GetMember(SPAWNINFO* pSpawn, const char* Member, char* Index,
 
 	case SpawnMembers::NpcTintColor: {
 		uint32_t color = 0;
+		DataTypeTemp[0] = 0;
 		if (GetNpcTintColor(pSpawn->NpcTintIndex, color))
 			sprintf_s(DataTypeTemp, "%06X", color);
-		else
-			DataTypeTemp[0] = 0;
 		Dest.Ptr = &DataTypeTemp[0];
 		Dest.Type = pStringType;
 		return true;

@@ -467,7 +467,7 @@ MQLIB_API void WriteFilterNames();
 MQLIB_API int FindSpellListByName(const char* szName);
 MQLIB_API float StateHeightMultiplier(DWORD StandState);
 MQLIB_API PlayerClient* GetClosestBanker(bool forInteraction = true);
-MQLIB_API bool GetNpcTintColor(int tintIndex, uint32_t& color);   // 0xRRGGBB for a 1-based NpcTintIndex
+MQLIB_API bool GetNpcTintColor(int tintIndex, uint32_t& color);
 MQLIB_API bool HasNpcTintChanged(PlayerClient* pSpawn);
 
 MQLIB_API const char* GetFullZone(int ZoneID);
