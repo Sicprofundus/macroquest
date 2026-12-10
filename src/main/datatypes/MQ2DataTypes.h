@@ -1546,8 +1546,8 @@ public:
 
 	static bool dataDecal(const char* szIndex, MQTypeVar& Ret);
 	static bool dataDecalCount(const char* szIndex, MQTypeVar& Ret);
-	static MQTypeVar MakeTypeVar(const DecalIndicatorEntry* pDecal);
-	static const DecalIndicatorEntry* FindDecalOnSpawn(uint32_t spawnId);
+	static MQTypeVar MakeTypeVar(const SDecalData* pDecal);
+	static const SDecalData* FindDecalOnSpawn(uint32_t spawnId);
 };
 
 //----------------------------------------------------------------------------

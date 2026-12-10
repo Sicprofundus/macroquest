@@ -1629,7 +1629,7 @@ bool MQ2SpawnType::GetMember(SPAWNINFO* pSpawn, const char* Member, char* Index,
 		return true;
 
 	case SpawnMembers::Decal:
-		if (const DecalIndicatorEntry* pDecal = MQDecalType::FindDecalOnSpawn(pSpawn->SpawnID))
+		if (const SDecalData* pDecal = MQDecalType::FindDecalOnSpawn(pSpawn->SpawnID))
 		{
 			Dest = MQDecalType::MakeTypeVar(pDecal);
 			return true;

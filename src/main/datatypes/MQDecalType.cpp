@@ -77,47 +77,47 @@ MQDecalType::MQDecalType() : MQ2Type("decal")
 	ScopedTypeMember(DecalMembers, Search);
 }
 
-static bool IsDecalOnSpawn(const DecalIndicatorEntry& decal)
+static bool IsDecalOnSpawn(const SDecalData& decal)
 {
-	return decal.Type == eDecalCircleOnSpawn || decal.Type == eDecalConeOnSpawn || decal.Type == eDecalConeSpawnToSpawn;
+	return decal.Type == eDecalCircleOnSpawn || decal.Type == eDecalArcOnSpawn || decal.Type == eDecalArcOnSpawnFacingTarget;
 }
 
-static bool IsDecalCircle(const DecalIndicatorEntry& decal)
+static bool IsDecalCircle(const SDecalData& decal)
 {
 	return decal.Type == eDecalCircleAtLocation || decal.Type == eDecalCircleOnSpawn;
 }
 
-static bool IsDecalCone(const DecalIndicatorEntry& decal)
+static bool IsDecalArc(const SDecalData& decal)
 {
-	return decal.Type == eDecalConeOnSpawn || decal.Type == eDecalConeSpawnToSpawn;
+	return decal.Type == eDecalArcOnSpawn || decal.Type == eDecalArcOnSpawnFacingTarget;
 }
 
 // A color of 0 uses the ini color; otherwise the high byte is the alpha.
-static bool IsDecalVisible(const DecalIndicatorEntry& decal)
+static bool IsDecalVisible(const SDecalData& decal)
 {
 	return decal.Color == 0 || (decal.Color >> 24) != 0;
 }
 
-static const char* GetDecalShape(const DecalIndicatorEntry& decal)
+static const char* GetDecalShape(const SDecalData& decal)
 {
 	if (IsDecalCircle(decal))
 		return "Circle";
 	if (decal.Type == eDecalRectangleAtLocation)
 		return "Rectangle";
-	if (IsDecalCone(decal))
-		return "Cone";
+	if (IsDecalArc(decal))
+		return "Arc";
 	return "Unknown";
 }
 
-static const char* GetDecalName(const DecalIndicatorEntry& decal)
+static const char* GetDecalName(const SDecalData& decal)
 {
 	bool found = false;
-	const char* name = pDBStr ? pDBStr->GetString(decal.DecalID, eDecal, &found) : nullptr;
+	const char* name = pDBStr ? pDBStr->GetString(decal.StyleID, eDecal, &found) : nullptr;
 	return found && name ? name : "DecalDefault";
 }
 
 // The dcl_ decals are named for a resist type; the others have no element.
-static const char* GetDecalElement(const DecalIndicatorEntry& decal)
+static const char* GetDecalElement(const SDecalData& decal)
 {
 	struct DecalElement
 	{
@@ -148,15 +148,15 @@ static const char* GetDecalElement(const DecalIndicatorEntry& decal)
 }
 
 // Decals on a spawn are drawn at the spawn's current position.
-static bool GetDecalCenter(const DecalIndicatorEntry& decal, CVector3& center)
+static bool GetDecalCenter(const SDecalData& decal, CVector3& center)
 {
 	if (!IsDecalOnSpawn(decal))
 	{
-		center = { decal.X, decal.Y, decal.Z };
+		center = { decal.Location.Y, decal.Location.X, decal.Location.Z };
 		return true;
 	}
 
-	if (PlayerClient* pSpawn = GetSpawnByID(decal.ID))
+	if (PlayerClient* pSpawn = GetSpawnByID(decal.SpawnID))
 	{
 		center = { pSpawn->X, pSpawn->Y, pSpawn->Z };
 		return true;
@@ -165,7 +165,7 @@ static bool GetDecalCenter(const DecalIndicatorEntry& decal, CVector3& center)
 	return false;
 }
 
-static float GetDecalDistance(const DecalIndicatorEntry& decal)
+static float GetDecalDistance(const SDecalData& decal)
 {
 	CVector3 center;
 	if (!pLocalPlayer || !GetDecalCenter(decal, center))
@@ -174,7 +174,7 @@ static float GetDecalDistance(const DecalIndicatorEntry& decal)
 	return GetDistance(pLocalPlayer->X, pLocalPlayer->Y, center.X, center.Y);
 }
 
-static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, const char* search)
+static bool DecalMatchesSearch(const SDecalData& decal, const char* search)
 {
 	char arg[MAX_STRING] = { 0 };
 
@@ -188,12 +188,12 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, const char* sea
 			GetArg(arg, search, ++i);
 			if (IsNumber(arg))
 			{
-				if (decal.ID != static_cast<uint32_t>(GetIntFromString(arg, 0)))
+				if (decal.SpawnID != static_cast<uint32_t>(GetIntFromString(arg, 0)))
 					return false;
 			}
 			else
 			{
-				PlayerClient* pSpawn = GetSpawnByID(decal.ID);
+				PlayerClient* pSpawn = GetSpawnByID(decal.SpawnID);
 				if (!pSpawn || ci_find_substr(pSpawn->DisplayedName, arg) == -1)
 					return false;
 			}
@@ -216,7 +216,7 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, const char* sea
 		}
 		else if (IsNumber(arg))
 		{
-			if (decal.DecalID != GetIntFromString(arg, 0))
+			if (decal.StyleID != GetIntFromString(arg, 0))
 				return false;
 		}
 		else if (!ci_equals(GetDecalShape(decal), arg) && !ci_equals(GetDecalName(decal), arg) && !ci_equals(GetDecalElement(decal), arg))
@@ -229,20 +229,20 @@ static bool DecalMatchesSearch(const DecalIndicatorEntry& decal, const char* sea
 }
 
 // Matching decals, nearest first.
-static std::vector<DecalIndicatorEntry> FindDecals(const char* search)
+static std::vector<SDecalData> FindDecals(const char* search)
 {
-	std::vector<DecalIndicatorEntry> result;
+	std::vector<SDecalData> result;
 	if (GetGameState() != GAMESTATE_INGAME)
 		return result;
 
-	for (const DecalIndicatorEntry& decal : DecalIndicatorManager::Instance().Decals)
+	for (const SDecalData& decal : CDecalManager::Instance().Decals)
 	{
 		if (DecalMatchesSearch(decal, search))
 			result.push_back(decal);
 	}
 
 	std::stable_sort(result.begin(), result.end(),
-		[](const DecalIndicatorEntry& a, const DecalIndicatorEntry& b) { return GetDecalDistance(a) < GetDecalDistance(b); });
+		[](const SDecalData& a, const SDecalData& b) { return GetDecalDistance(a) < GetDecalDistance(b); });
 
 	return result;
 }
@@ -255,21 +255,21 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 
 	if (static_cast<DecalMembers>(pMember->ID) == DecalMembers::Search)
 	{
-		std::vector<DecalIndicatorEntry> decals = FindDecals(Index);
+		std::vector<SDecalData> decals = FindDecals(Index);
 		Dest = MakeTypeVar(decals.empty() ? nullptr : &decals[0]);
 		return true;
 	}
 
-	std::shared_ptr<DecalIndicatorEntry> pDecal = VarPtr.Get<DecalIndicatorEntry>();
+	std::shared_ptr<SDecalData> pDecal = VarPtr.Get<SDecalData>();
 	if (!pDecal)
 		return false;
 
-	const DecalIndicatorEntry& decal = *pDecal;
+	const SDecalData& decal = *pDecal;
 
 	switch (static_cast<DecalMembers>(pMember->ID))
 	{
 	case DecalMembers::ID:
-		Dest.Set(decal.ID);
+		Dest.Set(decal.SpawnID);
 		Dest.Type = pIntType;
 		return true;
 
@@ -280,7 +280,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 		return true;
 
 	case DecalMembers::DecalID:
-		Dest.Set(decal.DecalID);
+		Dest.Set(decal.StyleID);
 		Dest.Type = pIntType;
 		return true;
 
@@ -303,7 +303,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 
 	case DecalMembers::Owner:
 	{
-		PlayerClient* pOwner = IsDecalOnSpawn(decal) ? GetSpawnByID(decal.ID) : nullptr;
+		PlayerClient* pOwner = IsDecalOnSpawn(decal) ? GetSpawnByID(decal.SpawnID) : nullptr;
 		if (!pOwner)
 			return false;
 		Dest = pSpawnType->MakeTypeVar(pOwner);
@@ -312,7 +312,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 
 	case DecalMembers::Target:
 	{
-		PlayerClient* pTarget = decal.Type == eDecalConeSpawnToSpawn ? GetSpawnByID(static_cast<uint32_t>(decal.Length)) : nullptr;
+		PlayerClient* pTarget = decal.Type == eDecalArcOnSpawnFacingTarget ? GetSpawnByID(static_cast<uint32_t>(decal.Param)) : nullptr;
 		if (!pTarget)
 			return false;
 		Dest = pSpawnType->MakeTypeVar(pTarget);
@@ -392,21 +392,21 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 	case DecalMembers::Length:
 		if (decal.Type != eDecalRectangleAtLocation)
 			return false;
-		Dest.Set(static_cast<float>(decal.Length));
+		Dest.Set(static_cast<float>(decal.Param));
 		Dest.Type = pFloatType;
 		return true;
 
 	case DecalMembers::ArcStart:
-		if (!IsDecalCone(decal))
+		if (!IsDecalArc(decal))
 			return false;
-		Dest.Set(decal.X);
+		Dest.Set(decal.Location.Y);
 		Dest.Type = pFloatType;
 		return true;
 
 	case DecalMembers::ArcEnd:
-		if (!IsDecalCone(decal))
+		if (!IsDecalArc(decal))
 			return false;
-		Dest.Set(decal.Z);
+		Dest.Set(decal.Location.Z);
 		Dest.Type = pFloatType;
 		return true;
 
@@ -458,7 +458,7 @@ bool MQDecalType::GetMember(MQVarPtr VarPtr, const char* Member, char* Index, MQ
 
 bool MQDecalType::ToString(MQVarPtr VarPtr, char* Destination)
 {
-	std::shared_ptr<DecalIndicatorEntry> pDecal = VarPtr.Get<DecalIndicatorEntry>();
+	std::shared_ptr<SDecalData> pDecal = VarPtr.Get<SDecalData>();
 	if (!pDecal)
 		return false;
 
@@ -466,7 +466,7 @@ bool MQDecalType::ToString(MQVarPtr VarPtr, char* Destination)
 	return true;
 }
 
-MQTypeVar MQDecalType::MakeTypeVar(const DecalIndicatorEntry* pDecal)
+MQTypeVar MQDecalType::MakeTypeVar(const SDecalData* pDecal)
 {
 	MQTypeVar Dest;
 	Dest.Type = pDecalType;
@@ -475,14 +475,14 @@ MQTypeVar MQDecalType::MakeTypeVar(const DecalIndicatorEntry* pDecal)
 	return Dest;
 }
 
-const DecalIndicatorEntry* MQDecalType::FindDecalOnSpawn(uint32_t spawnId)
+const SDecalData* MQDecalType::FindDecalOnSpawn(uint32_t spawnId)
 {
 	if (GetGameState() != GAMESTATE_INGAME)
 		return nullptr;
 
-	for (const DecalIndicatorEntry& decal : DecalIndicatorManager::Instance().Decals)
+	for (const SDecalData& decal : CDecalManager::Instance().Decals)
 	{
-		if (IsDecalOnSpawn(decal) && decal.ID == spawnId)
+		if (IsDecalOnSpawn(decal) && decal.SpawnID == spawnId)
 			return &decal;
 	}
 
@@ -493,7 +493,7 @@ bool MQDecalType::dataDecal(const char* szIndex, MQTypeVar& Ret)
 {
 	Ret.Type = pDecalType;
 	int index = szIndex[0] ? GetIntFromString(szIndex, 0) - 1 : 0;
-	std::vector<DecalIndicatorEntry> decals = FindDecals("");
+	std::vector<SDecalData> decals = FindDecals("");
 	if (index >= 0 && index < static_cast<int>(decals.size()))
 		Ret.Set(decals[index]);
 	return true;
